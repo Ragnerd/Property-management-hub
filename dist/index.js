@@ -15840,6 +15840,8 @@ var init_storage = __esm({
           checkOut: bookingRevenue.checkOutDate,
           guests: bookingRevenue.numberOfGuests,
           totalAmount: bookingRevenue.guestBookingPrice,
+          finalPayoutAmount: bookingRevenue.finalPayoutAmount,
+          guestBookingPrice: bookingRevenue.guestBookingPrice,
           currency: bookingRevenue.currency,
           status: bookingRevenue.paymentStatus,
           paymentStatus: bookingRevenue.paymentStatus,
@@ -35847,6 +35849,15 @@ async function convertAmount(amount, fromCurrency, toCurrency) {
   if (fromCurrency === toCurrency) {
     return amount;
   }
+  if (toCurrency === "THB") {
+    const rates2 = await getRates("THB");
+    const fromRate = rates2[fromCurrency];
+    if (fromRate === void 0 || fromRate === 0) {
+      console.warn(`[CURRENCY] No rate found for ${fromCurrency}, returning original amount`);
+      return amount;
+    }
+    return amount / fromRate;
+  }
   const rates = await getRates(fromCurrency);
   const rate = rates[toCurrency];
   if (rate === void 0) {
@@ -44834,6 +44845,7 @@ var init_pm_dashboard_routes = __esm({
 });
 
 // server/index.ts
+import "dotenv/config";
 import express5 from "express";
 import path7 from "path";
 import { fileURLToPath as fileURLToPath4 } from "url";
@@ -44989,23 +45001,38 @@ var insertSaasAuditLogSchema = createInsertSchema(saasAuditLog);
 
 // server/saas-storage.ts
 import crypto from "crypto";
-var masterDb = drizzle(neon(process.env.MASTER_DATABASE_URL || process.env.DATABASE_URL));
+var masterDbInstance = null;
+function getMasterDb() {
+  if (masterDbInstance) return masterDbInstance;
+  const conn = (process.env.MASTER_DATABASE_URL || process.env.DATABASE_URL || "").trim();
+  if (!conn) {
+    throw new Error(
+      "No database connection string found. Set MASTER_DATABASE_URL or DATABASE_URL in your environment (e.g. .env)."
+    );
+  }
+  masterDbInstance = drizzle(neon(conn));
+  return masterDbInstance;
+}
 var SaasStorage = class {
   // ===== SIGNUP REQUESTS =====
   async createSignupRequest(request) {
-    const [created] = await masterDb.insert(signupRequests).values(request).returning();
+    const db2 = getMasterDb();
+    const [created] = await db2.insert(signupRequests).values(request).returning();
     return created;
   }
   async getSignupRequests(status) {
-    const query = status ? masterDb.select().from(signupRequests).where(eq(signupRequests.status, status)) : masterDb.select().from(signupRequests);
+    const db2 = getMasterDb();
+    const query = status ? db2.select().from(signupRequests).where(eq(signupRequests.status, status)) : db2.select().from(signupRequests);
     return await query.orderBy(desc(signupRequests.submittedAt));
   }
   async getSignupRequest(id) {
-    const [request] = await masterDb.select().from(signupRequests).where(eq(signupRequests.id, id));
+    const db2 = getMasterDb();
+    const [request] = await db2.select().from(signupRequests).where(eq(signupRequests.id, id));
     return request || null;
   }
   async updateSignupRequestStatus(id, status, reviewedBy, rejectionReason) {
-    const [updated] = await masterDb.update(signupRequests).set({
+    const db2 = getMasterDb();
+    const [updated] = await db2.update(signupRequests).set({
       status,
       reviewedAt: /* @__PURE__ */ new Date(),
       reviewedBy,
@@ -45015,21 +45042,26 @@ var SaasStorage = class {
   }
   // ===== TENANT ORGANIZATIONS =====
   async createTenantOrganization(tenant) {
-    const [created] = await masterDb.insert(clientOrganizations).values(tenant).returning();
+    const db2 = getMasterDb();
+    const [created] = await db2.insert(clientOrganizations).values(tenant).returning();
     return created;
   }
   async getTenantOrganizations() {
-    return await masterDb.select().from(clientOrganizations).orderBy(desc(clientOrganizations.createdAt));
+    const db2 = getMasterDb();
+    return await db2.select().from(clientOrganizations).orderBy(desc(clientOrganizations.createdAt));
   }
   async getTenantBySubdomain(subdomain) {
-    const [tenant] = await masterDb.select().from(clientOrganizations).where(eq(clientOrganizations.subdomain, subdomain));
+    const db2 = getMasterDb();
+    const [tenant] = await db2.select().from(clientOrganizations).where(eq(clientOrganizations.subdomain, subdomain));
     return tenant || null;
   }
   async getTenantByOrganizationId(organizationId2) {
-    const [tenant] = await masterDb.select().from(clientOrganizations).where(eq(clientOrganizations.organizationId, organizationId2));
+    const db2 = getMasterDb();
+    const [tenant] = await db2.select().from(clientOrganizations).where(eq(clientOrganizations.organizationId, organizationId2));
     return tenant || null;
   }
   async updateTenantStatus(organizationId2, status) {
+    const db2 = getMasterDb();
     const updateData = { status };
     if (status === "suspended") updateData.suspendedAt = /* @__PURE__ */ new Date();
     if (status === "terminated") updateData.terminatedAt = /* @__PURE__ */ new Date();
@@ -45037,22 +45069,25 @@ var SaasStorage = class {
       updateData.suspendedAt = null;
       updateData.terminatedAt = null;
     }
-    const [updated] = await masterDb.update(clientOrganizations).set(updateData).where(eq(clientOrganizations.organizationId, organizationId2)).returning();
+    const [updated] = await db2.update(clientOrganizations).set(updateData).where(eq(clientOrganizations.organizationId, organizationId2)).returning();
     return updated;
   }
-  // ===== TENANT API KEYS =====
+  // ===== TENANT (CLIENT) API KEYS =====
   async setTenantApiKey(organizationId2, service, keyName, apiKey) {
+    const db2 = getMasterDb();
     const encryptedKey = this.encryptApiKey(apiKey);
-    const existing = await masterDb.select().from(clientApiKeys).where(and(
-      eq(clientApiKeys.organizationId, organizationId2),
-      eq(clientApiKeys.service, service),
-      eq(clientApiKeys.keyName, keyName)
-    ));
+    const existing = await db2.select().from(clientApiKeys).where(
+      and(
+        eq(clientApiKeys.organizationId, organizationId2),
+        eq(clientApiKeys.service, service),
+        eq(clientApiKeys.keyName, keyName)
+      )
+    );
     if (existing.length > 0) {
-      const [updated] = await masterDb.update(clientApiKeys).set({ encryptedKey, lastUsed: /* @__PURE__ */ new Date() }).where(eq(clientApiKeys.id, existing[0].id)).returning();
+      const [updated] = await db2.update(clientApiKeys).set({ encryptedKey, lastUsed: /* @__PURE__ */ new Date() }).where(eq(clientApiKeys.id, existing[0].id)).returning();
       return updated;
     } else {
-      const [created] = await masterDb.insert(clientApiKeys).values({
+      const [created] = await db2.insert(clientApiKeys).values({
         organizationId: organizationId2,
         service,
         keyName,
@@ -45062,53 +45097,70 @@ var SaasStorage = class {
     }
   }
   async getTenantApiKey(organizationId2, service, keyName) {
-    const [result] = await masterDb.select().from(clientApiKeys).where(and(
-      eq(clientApiKeys.organizationId, organizationId2),
-      eq(clientApiKeys.service, service),
-      eq(clientApiKeys.keyName, keyName),
-      eq(clientApiKeys.isActive, true)
-    ));
+    const db2 = getMasterDb();
+    const [result] = await db2.select().from(clientApiKeys).where(
+      and(
+        eq(clientApiKeys.organizationId, organizationId2),
+        eq(clientApiKeys.service, service),
+        eq(clientApiKeys.keyName, keyName),
+        eq(clientApiKeys.isActive, true)
+      )
+    );
     if (!result) return null;
-    await masterDb.update(tenantApiKeys).set({ lastUsed: /* @__PURE__ */ new Date() }).where(eq(tenantApiKeys.id, result.id));
+    await db2.update(clientApiKeys).set({ lastUsed: /* @__PURE__ */ new Date() }).where(eq(clientApiKeys.id, result.id));
     return this.decryptApiKey(result.encryptedKey);
   }
   async getTenantApiKeys(organizationId2) {
-    return await masterDb.select().from(tenantApiKeys).where(and(
-      eq(tenantApiKeys.organizationId, organizationId2),
-      eq(tenantApiKeys.isActive, true)
-    ));
+    const db2 = getMasterDb();
+    return await db2.select().from(clientApiKeys).where(
+      and(
+        eq(clientApiKeys.organizationId, organizationId2),
+        eq(clientApiKeys.isActive, true)
+      )
+    );
   }
-  // ===== TENANT DEPLOYMENTS =====
+  // ===== TENANT (CLIENT) DEPLOYMENTS =====
   async createTenantDeployment(deployment) {
-    const [created] = await masterDb.insert(tenantDeployments).values(deployment).returning();
+    const db2 = getMasterDb();
+    const [created] = await db2.insert(clientDeployments).values(deployment).returning();
     return created;
   }
   async updateTenantDeployment(id, updates) {
-    const [updated] = await masterDb.update(tenantDeployments).set(updates).where(eq(tenantDeployments.id, id)).returning();
+    const db2 = getMasterDb();
+    const [updated] = await db2.update(clientDeployments).set(updates).where(eq(clientDeployments.id, id)).returning();
     return updated;
   }
   async getTenantDeployment(organizationId2) {
-    const [deployment] = await masterDb.select().from(tenantDeployments).where(eq(tenantDeployments.organizationId, organizationId2)).orderBy(desc(tenantDeployments.createdAt));
+    const db2 = getMasterDb();
+    const [deployment] = await db2.select().from(clientDeployments).where(eq(clientDeployments.organizationId, organizationId2)).orderBy(desc(clientDeployments.createdAt));
     return deployment || null;
   }
   // ===== AUDIT LOGGING =====
   async logSaasAction(log2) {
-    const [created] = await masterDb.insert(saasAuditLog).values(log2).returning();
+    const db2 = getMasterDb();
+    const [created] = await db2.insert(saasAuditLog).values(log2).returning();
     return created;
   }
   async getSaasAuditLogs(organizationId2) {
-    const query = organizationId2 ? masterDb.select().from(saasAuditLog).where(eq(saasAuditLog.organizationId, organizationId2)) : masterDb.select().from(saasAuditLog);
+    const db2 = getMasterDb();
+    const query = organizationId2 ? db2.select().from(saasAuditLog).where(eq(saasAuditLog.organizationId, organizationId2)) : db2.select().from(saasAuditLog);
     return await query.orderBy(desc(saasAuditLog.createdAt));
   }
   // ===== UTILITY METHODS =====
   encryptApiKey(apiKey) {
-    const cipher = crypto.createCipher("aes192", process.env.ENCRYPTION_KEY || "default-key");
+    const cipher = crypto.createCipher(
+      "aes192",
+      process.env.ENCRYPTION_KEY || "default-key"
+    );
     let encrypted = cipher.update(apiKey, "utf8", "hex");
     encrypted += cipher.final("hex");
     return encrypted;
   }
   decryptApiKey(encryptedKey) {
-    const decipher = crypto.createDecipher("aes192", process.env.ENCRYPTION_KEY || "default-key");
+    const decipher = crypto.createDecipher(
+      "aes192",
+      process.env.ENCRYPTION_KEY || "default-key"
+    );
     let decrypted = decipher.update(encryptedKey, "hex", "utf8");
     decrypted += decipher.final("utf8");
     return decrypted;
@@ -45659,7 +45711,7 @@ function registerFinanceRoutes(app2) {
         const amount = t.totalExpenseAmount ? typeof t.totalExpenseAmount === "string" ? parseFloat(t.totalExpenseAmount) : t.totalExpenseAmount : 0;
         return sum4 + (isNaN(amount) ? 0 : amount);
       }, 0);
-      const totalRevenue = filteredBookingsWithSource.filter((b) => {
+      const revenueBookings = filteredBookingsWithSource.filter((b) => {
         const status2 = (b.status || "").toLowerCase();
         if (status2 === "cancelled") return false;
         if (isFromBookingsTable(b)) {
@@ -45667,26 +45719,41 @@ function registerFinanceRoutes(app2) {
         } else {
           return status2 === "paid";
         }
-      }).reduce((sum4, b) => {
-        const amount = typeof b.totalAmount === "string" ? parseFloat(b.totalAmount) : b.totalAmount || 0;
-        return sum4 + (isNaN(amount) ? 0 : amount);
-      }, 0);
-      const pendingBookings = filteredBookingsWithSource.filter((b) => {
-        const status2 = (b.status || "").toLowerCase();
-        return status2 === "pending" || status2 === "pending_payment" || status2 === "awaiting_payment";
       });
-      const pendingAmountsInTHB = await Promise.all(
-        pendingBookings.map(async (b) => {
-          const amount = typeof b.totalAmount === "string" ? parseFloat(b.totalAmount) : b.totalAmount || 0;
+      const revenueAmountsInTHB = await Promise.all(
+        revenueBookings.map(async (b) => {
+          const rawAmount = b.finalPayoutAmount || b.guestBookingPrice || b.totalAmount;
+          const amount = typeof rawAmount === "string" ? parseFloat(rawAmount) : rawAmount || 0;
           if (isNaN(amount) || amount === 0) return 0;
-          const sourceCurrency = b.currency || "USD";
+          const source = (b.source || "").toUpperCase();
+          const isHostawayBooking = source === "HOSTAWAY";
+          const sourceCurrency = b.currency || (isHostawayBooking ? "USD" : "THB");
           if (sourceCurrency === "THB") {
             return amount;
           }
           return await convertAmount(amount, sourceCurrency, "THB");
         })
       );
-      const pendingPayments = pendingAmountsInTHB.reduce((sum4, amount) => sum4 + amount, 0);
+      const totalRevenue = Math.round(revenueAmountsInTHB.reduce((sum4, amount) => sum4 + amount, 0));
+      const pendingBookings = filteredBookingsWithSource.filter((b) => {
+        const status2 = (b.status || "").toLowerCase();
+        return status2 === "pending" || status2 === "pending_payment" || status2 === "awaiting_payment";
+      });
+      const pendingAmountsInTHB = await Promise.all(
+        pendingBookings.map(async (b) => {
+          const rawAmount = b.finalPayoutAmount || b.guestBookingPrice || b.totalAmount;
+          const amount = typeof rawAmount === "string" ? parseFloat(rawAmount) : rawAmount || 0;
+          if (isNaN(amount) || amount === 0) return 0;
+          const source = (b.source || "").toUpperCase();
+          const isHostawayBooking = source === "HOSTAWAY";
+          const sourceCurrency = b.currency || (isHostawayBooking ? "USD" : "THB");
+          if (sourceCurrency === "THB") {
+            return amount;
+          }
+          return await convertAmount(amount, sourceCurrency, "THB");
+        })
+      );
+      const pendingPayments = Math.round(pendingAmountsInTHB.reduce((sum4, amount) => sum4 + amount, 0));
       const totalExpenses = filteredFinances.filter((f) => f.type === "expense").reduce((sum4, f) => {
         const amount = typeof f.amount === "number" ? f.amount : parseFloat(f.amount || "0");
         return sum4 + (isNaN(amount) ? 0 : amount);
@@ -47918,11 +47985,31 @@ async function registerRoutes(app2) {
   } else {
     console.log("\u26A0\uFE0F Replit Auth disabled - using secure auth only (external deployment mode)");
   }
-  app2.get("/api/notifications", isDemoAuthenticated, (req, res) => {
-    res.json([]);
+  app2.get("/api/notifications", isDemoAuthenticated, async (req, res) => {
+    try {
+      const userId = req.user?.claims?.sub || req.user?.id;
+      if (!userId) {
+        return res.json([]);
+      }
+      const notifications2 = await storage.getNotifications(userId);
+      res.json(notifications2);
+    } catch (error) {
+      console.error("Error fetching notifications:", error);
+      res.json([]);
+    }
   });
-  app2.get("/api/notifications/unread", isDemoAuthenticated, (req, res) => {
-    res.json([]);
+  app2.get("/api/notifications/unread", isDemoAuthenticated, async (req, res) => {
+    try {
+      const userId = req.user?.claims?.sub || req.user?.id;
+      if (!userId) {
+        return res.json([]);
+      }
+      const notifications2 = await storage.getUnreadNotifications(userId);
+      res.json(notifications2);
+    } catch (error) {
+      console.error("Error fetching unread notifications:", error);
+      res.json([]);
+    }
   });
   app2.get("/api/realtime/events", (req, res) => {
     const organizationId2 = req.query.organizationId ? parseInt(req.query.organizationId) : void 0;
@@ -49707,6 +49794,42 @@ Be specific and actionable in your recommendations.`;
           console.error("Failed to auto-create finance record:", financeError);
         }
       }
+      if (taskData.status && userId) {
+        try {
+          const organizationId2 = userData?.organizationId || "default-org";
+          let notificationMessage = "";
+          let notificationTitle = "";
+          let priority = "normal";
+          if (taskData.status === "completed" || taskData.status === "approved") {
+            notificationTitle = "Task Completed";
+            notificationMessage = `Task "${task.title}" has been completed.`;
+            priority = "normal";
+          } else if (taskData.status === "in_progress") {
+            notificationTitle = "Task Started";
+            notificationMessage = `Task "${task.title}" is now in progress.`;
+            priority = "low";
+          }
+          if (notificationMessage) {
+            const notifyUserId = task.assignedTo && task.assignedTo !== userId ? task.assignedTo : task.createdBy && task.createdBy !== userId ? task.createdBy : userId;
+            await storage.createNotification({
+              organizationId: organizationId2,
+              userId: notifyUserId,
+              type: "task_assignment",
+              title: notificationTitle,
+              message: notificationMessage,
+              relatedEntityType: "task",
+              relatedEntityId: task.id,
+              priority,
+              actionUrl: "/tasks",
+              actionLabel: "View Task",
+              createdBy: userId
+            });
+            console.log(`\u{1F514} Notification created for task status change: ${taskData.status} (notified user: ${notifyUserId})`);
+          }
+        } catch (notifyError) {
+          console.log("Notification creation failed, but task was updated successfully");
+        }
+      }
       res.json(task);
     } catch (error) {
       console.error("Error updating task:", error);
@@ -49934,6 +50057,27 @@ Be specific and actionable in your recommendations.`;
         console.log(`\u{1F4B3} Finance caches cleared after booking payment tracking`);
       }
       console.log(`\u2705 Bookings cache cleared after creating booking ID ${booking.id}`);
+      try {
+        const userId = req.user?.claims?.sub || req.user?.id;
+        if (userId) {
+          await storage.createNotification({
+            organizationId: organizationId2,
+            userId,
+            type: "booking_update",
+            title: "New Booking Created",
+            message: `Booking for ${booking.guestName} from ${booking.checkIn} to ${booking.checkOut} has been created.`,
+            relatedEntityType: "booking",
+            relatedEntityId: booking.id,
+            priority: "normal",
+            actionUrl: "/bookings",
+            actionLabel: "View Booking",
+            createdBy: userId
+          });
+          console.log(`\u{1F514} Notification created for new booking #${booking.id}`);
+        }
+      } catch (notifyError) {
+        console.log("Notification creation failed, but booking was created successfully");
+      }
       res.status(201).json(booking);
     } catch (error) {
       if (error instanceof z2.ZodError) {
@@ -59171,6 +59315,28 @@ Be specific and actionable in your recommendations.`;
             badge: {
               text: user.role || "staff",
               variant: "outline"
+            }
+          });
+        }
+      });
+      const financeRecords = await storage.getFinances({ organizationId: organizationId2 });
+      financeRecords.forEach((finance) => {
+        const description = finance.description?.toLowerCase() || "";
+        const category = finance.category?.toLowerCase() || "";
+        const vendor = finance.vendor?.toLowerCase() || "";
+        if (description.includes(searchTerm) || category.includes(searchTerm) || vendor.includes(searchTerm)) {
+          const typeLabel = finance.type === "income" ? "Income" : "Expense";
+          const amount = parseFloat(finance.amount || "0");
+          results.push({
+            id: finance.id.toString(),
+            type: "finance",
+            title: finance.description || `${typeLabel}: ${finance.category}`,
+            subtitle: `${finance.vendor || "N/A"} \u2022 \u0E3F${amount.toLocaleString()}`,
+            status: finance.status,
+            path: `/finance`,
+            badge: {
+              text: typeLabel,
+              variant: finance.type === "income" ? "default" : "secondary"
             }
           });
         }
