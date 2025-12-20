@@ -13,11 +13,15 @@ export function useAuth() {
   };
 }
 
-// Enhanced auth hook with auto-login capability 
+// Enhanced auth hook with auto-login capability
 export function useFastAuth() {
   const queryClient = useQueryClient();
-  
-  const { data: user, isLoading, error } = useQuery({
+
+  const {
+    data: user,
+    isLoading,
+    error,
+  } = useQuery({
     queryKey: ["/api/auth/user"],
     retry: false,
   });

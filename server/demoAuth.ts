@@ -11,7 +11,7 @@ export const DEMO_USERS = [
     id: "demo-admin",
     organizationId: "default-org",
     email: "admin@hostpilot.com",
-    password: "demo123",
+    password: "admin123",
     firstName: "Admin",
     lastName: "Demo",
     role: "admin",
@@ -21,7 +21,7 @@ export const DEMO_USERS = [
     id: "demo-owner",
     organizationId: "default-org",
     email: "owner@hostpilot.com",
-    password: "demo123",
+    password: "owner123",
     firstName: "Property",
     lastName: "Owner",
     role: "owner",
@@ -31,7 +31,7 @@ export const DEMO_USERS = [
     id: "demo-manager",
     organizationId: "default-org",
     email: "manager@hostpilot.com",
-    password: "demo123",
+    password: "manager123",
     firstName: "Property",
     lastName: "Manager",
     role: "property_manager",
@@ -41,7 +41,7 @@ export const DEMO_USERS = [
     id: "demo-cleaner",
     organizationId: "default-org",
     email: "cleaner@hostpilot.com",
-    password: "demo123",
+    password: "staff123",
     firstName: "Cleaning",
     lastName: "Staff",
     role: "cleaner",
@@ -49,13 +49,16 @@ export const DEMO_USERS = [
   },
 ];
 
+const DEMO_LOGIN_FLAG = "__DEMO__";
+
 // Detect production environment (Render, Railway, etc.)
 export function isProductionEnvironment(): boolean {
   // RENDER is set as 'true' (string) by Render.com when deployed
   // Check for both NODE_ENV and RENDER flag
-  const isProduction = process.env.NODE_ENV === 'production' || 
-                       !!process.env.RENDER || // Render sets this variable when deployed
-                       process.env.RAILWAY_ENVIRONMENT === 'production';
+  const isProduction =
+    process.env.NODE_ENV === "production" ||
+    !!process.env.RENDER || // Render sets this variable when deployed
+    process.env.RAILWAY_ENVIRONMENT === "production";
   return isProduction;
 }
 
@@ -65,8 +68,8 @@ export function getCookieOptions() {
   return {
     httpOnly: true,
     secure: isProduction, // true for HTTPS (Render), false for HTTP (dev)
-    sameSite: 'lax' as const, // 'lax' works for same-origin (frontend+backend on same domain)
-    path: '/',
+    sameSite: "lax" as const, // 'lax' works for same-origin (frontend+backend on same domain)
+    path: "/",
   };
 }
 
@@ -80,18 +83,20 @@ export function getDemoSession() {
     ttl: sessionTtl,
     tableName: "sessions",
   });
-  
+
   const isProduction = isProductionEnvironment();
   const cookieOptions = getCookieOptions();
-  
-  console.log(`🔐 Session config: isProduction=${isProduction}, NODE_ENV=${process.env.NODE_ENV}, RENDER=${process.env.RENDER}`);
-  
+
+  console.log(
+    `🔐 Session config: isProduction=${isProduction}, NODE_ENV=${process.env.NODE_ENV}, RENDER=${process.env.RENDER}`
+  );
+
   return session({
     secret: process.env.SESSION_SECRET || "hostpilot-secure-secret-key-2024",
     store: sessionStore,
     resave: false,
     saveUninitialized: false,
-    name: 'hostpilot.sid',
+    name: "hostpilot.sid",
     proxy: isProduction, // Trust the proxy in production (Render)
     cookie: {
       ...cookieOptions,
@@ -101,14 +106,18 @@ export function getDemoSession() {
 }
 
 // Demo authentication middleware
-export const isDemoAuthenticated: RequestHandler = async (req: any, res, next) => {
+export const isDemoAuthenticated: RequestHandler = async (
+  req: any,
+  res,
+  next
+) => {
   if (!req.session?.userId) {
     return res.status(401).json({ message: "Unauthorized" });
   }
 
   try {
     // First check if it's a demo user (in-memory)
-    const demoUser = DEMO_USERS.find(u => u.id === req.session.userId);
+    const demoUser = DEMO_USERS.find((u) => u.id === req.session.userId);
     if (demoUser) {
       req.user = demoUser;
       return next();
@@ -119,7 +128,7 @@ export const isDemoAuthenticated: RequestHandler = async (req: any, res, next) =
     if (!user) {
       return res.status(401).json({ message: "Unauthorized" });
     }
-    
+
     req.user = user;
     next();
   } catch (error) {
@@ -141,21 +150,39 @@ export async function setupDemoAuth(app: Express) {
     try {
       const { email, password } = req.body;
       const cookieOptions = getCookieOptions();
-      console.log(`🔑 Login attempt for: ${email}, production=${isProductionEnvironment()}, secure=${cookieOptions.secure}`);
-      
+      console.log(
+        `🔑 Login attempt for: ${email}, production=${isProductionEnvironment()}, secure=${
+          cookieOptions.secure
+        }`
+      );
+
       // First check demo users
-      const demoUser = DEMO_USERS.find(u => u.email === email && u.password === password);
+      // const demoUser = DEMO_USERS.find(
+      //   (u) => u.email === email && u.password === password
+      // );
+
+      // First check demo users
+      let demoUser = DEMO_USERS.find((u) => u.email === email);
+
+      // Handle demo login flag
+      if (demoUser && password === DEMO_LOGIN_FLAG) {
+        // Accept demo login without checking real password
+      } else if (demoUser && demoUser.password !== password) {
+        demoUser = undefined;
+      }
+
       if (demoUser) {
         req.session.userId = demoUser.id;
         req.session.save((err: any) => {
           if (err) {
             console.error("Session save error:", err);
             return res.status(500).json({ message: "Login failed" });
-          }
-          
-          console.log(`✅ Demo user logged in: ${demoUser.id}, sessionID: ${req.sessionID}`);
-          res.json({ 
-            message: "Login successful", 
+          } else
+            console.log(
+              `✅ Demo user logged in: ${demoUser.id}, sessionID: ${req.sessionID}`
+            );
+          res.json({
+            message: "Login successful",
             redirectUrl: "/",
             user: {
               id: demoUser.id,
@@ -163,7 +190,7 @@ export async function setupDemoAuth(app: Express) {
               firstName: demoUser.firstName,
               lastName: demoUser.lastName,
               role: demoUser.role,
-            }
+            },
           });
         });
         return;
@@ -176,7 +203,7 @@ export async function setupDemoAuth(app: Express) {
       }
 
       // Verify password with bcrypt
-      const bcrypt = await import('bcrypt');
+      const bcrypt = await import("bcrypt");
       const isPasswordValid = await bcrypt.compare(password, user.password);
       if (!isPasswordValid) {
         return res.status(401).json({ message: "Invalid credentials" });
@@ -189,9 +216,9 @@ export async function setupDemoAuth(app: Express) {
           console.error("Session save error:", err);
           return res.status(500).json({ message: "Login failed" });
         }
-        
-        res.json({ 
-          message: "Login successful", 
+
+        res.json({
+          message: "Login successful",
           redirectUrl: "/",
           user: {
             id: user.id,
@@ -199,7 +226,7 @@ export async function setupDemoAuth(app: Express) {
             firstName: user.firstName,
             lastName: user.lastName,
             role: user.role,
-          }
+          },
         });
       });
     } catch (error) {
@@ -208,11 +235,11 @@ export async function setupDemoAuth(app: Express) {
     }
   });
 
-  // Demo logout route  
+  // Demo logout route
   app.post("/api/auth/demo-logout", (req: any, res) => {
     const sessionId = req.session?.userId;
     console.log(`🚪 Logout requested for user: ${sessionId}`);
-    
+
     req.session.destroy((err: any) => {
       if (err) {
         console.error("Logout error:", err);
@@ -220,8 +247,10 @@ export async function setupDemoAuth(app: Express) {
       }
       // Clear cookie with same options used to set it (critical for production HTTPS)
       const cookieOptions = getCookieOptions();
-      res.clearCookie('hostpilot.sid', cookieOptions);
-      console.log(`✅ Session destroyed and cookie cleared for user: ${sessionId} (secure=${cookieOptions.secure})`);
+      res.clearCookie("hostpilot.sid", cookieOptions);
+      console.log(
+        `✅ Session destroyed and cookie cleared for user: ${sessionId} (secure=${cookieOptions.secure})`
+      );
       res.json({ message: "Logout successful", redirectUrl: "/" });
     });
   });
@@ -230,7 +259,7 @@ export async function setupDemoAuth(app: Express) {
   app.get("/api/auth/demo-logout", (req: any, res) => {
     const sessionId = req.session?.userId;
     console.log(`🚪 GET Logout requested for user: ${sessionId}`);
-    
+
     req.session.destroy((err: any) => {
       if (err) {
         console.error("Logout error:", err);
@@ -238,8 +267,10 @@ export async function setupDemoAuth(app: Express) {
       }
       // Clear cookie with same options used to set it (critical for production HTTPS)
       const cookieOptions = getCookieOptions();
-      res.clearCookie('hostpilot.sid', cookieOptions);
-      console.log(`✅ Session destroyed and cookie cleared for user: ${sessionId} (secure=${cookieOptions.secure})`);
+      res.clearCookie("hostpilot.sid", cookieOptions);
+      console.log(
+        `✅ Session destroyed and cookie cleared for user: ${sessionId} (secure=${cookieOptions.secure})`
+      );
       res.redirect("/");
     });
   });
@@ -247,7 +278,7 @@ export async function setupDemoAuth(app: Express) {
   // Demo users endpoint - returns available demo accounts for quick login
   app.get("/api/auth/demo-users", (req, res) => {
     // Return demo users without passwords
-    const safeUsers = DEMO_USERS.map(u => ({
+    const safeUsers = DEMO_USERS.map((u) => ({
       id: u.id,
       email: u.email,
       firstName: u.firstName,
@@ -265,7 +296,7 @@ export async function setupDemoAuth(app: Express) {
 
     try {
       // First check if it's a demo user (in-memory)
-      const demoUser = DEMO_USERS.find(u => u.id === req.session.userId);
+      const demoUser = DEMO_USERS.find((u) => u.id === req.session.userId);
       if (demoUser) {
         return res.json({
           id: demoUser.id,
@@ -277,7 +308,7 @@ export async function setupDemoAuth(app: Express) {
           profileImageUrl: demoUser.profileImageUrl,
           isActive: true,
           permissions: [],
-          listingsAccess: []
+          listingsAccess: [],
         });
       }
 
@@ -286,7 +317,7 @@ export async function setupDemoAuth(app: Express) {
       if (!user) {
         return res.status(401).json({ message: "User not found" });
       }
-      
+
       res.json({
         id: user.id,
         organizationId: user.organizationId,
@@ -297,7 +328,7 @@ export async function setupDemoAuth(app: Express) {
         profileImageUrl: user.profileImageUrl,
         isActive: user.isActive,
         permissions: [],
-        listingsAccess: []
+        listingsAccess: [],
       });
     } catch (error) {
       console.error("Auth user error:", error);
