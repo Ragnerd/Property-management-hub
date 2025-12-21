@@ -1,87 +1,58 @@
-# HostPilotPro - Property Management Platform
+# HostPilotPro — Property Management Platform
 
-A comprehensive, multi-tenant property management platform designed for hospitality professionals. Built with React, TypeScript, and Express.js.
+**HostPilotPro** is a full-stack, multi-tenant property and finance management platform built for short-term rental and hospitality operations. It provides administrators with a centralized dashboard to monitor bookings, outstanding payments, document expiries, tasks, and financial performance across multiple properties.
 
-## Features
+Designed with scalability and operational clarity in mind, the platform focuses on actionable insights, role-based access control, and real-time visibility for growing property portfolios.
 
-- **Multi-tenant Architecture** with organization isolation
-- **Property Management** with full CRUD operations
-- **Task Management** with AI-powered automation
-- **Booking System** with calendar integration
-- **Financial Management** with commission tracking
-- **AI Integration** via Captain Cortex assistant
-- **Real-time Features** via Supabase integration
-- **Role-based Access Control** (7 user roles)
+---
+
+## Key Capabilities
+
+- **Multi-tenant Architecture** with strict organization-level data isolation  
+- **Property Management** with full CRUD workflows  
+- **Booking System** with calendar-aware scheduling  
+- **Task Management** with AI-assisted task generation and reminders  
+- **Financial Management** including revenue, expenses, commissions, and pending payments  
+- **Outstanding Payment Tracking** with status indicators and alerts  
+- **Document Expiry Monitoring** for compliance and licensing  
+- **Role-based Access Control** supporting 7 distinct user roles  
+- **AI Assistant (Captain Cortex)** for admin insights and operational support  
+- **Real-time Updates** via Supabase integration  
+
+---
 
 ## Tech Stack
 
-- **Frontend**: React 18, TypeScript, Wouter, TanStack Query
-- **Backend**: Express.js, TypeScript
-- **Database**: PostgreSQL with Drizzle ORM
-- **UI**: Radix UI, Tailwind CSS, shadcn/ui
-- **Authentication**: OpenID Connect (Replit Auth)
-- **AI**: OpenAI GPT-4o integration
-- **Deployment**: Railway, Replit Deployments
+### Frontend
+- React 18
+- TypeScript
+- Wouter
+- TanStack Query
 
-## Quick Start
+### Backend
+- Express.js
+- TypeScript
 
-### Development
-```bash
-npm install
-npm run dev
-```
+### Database
+- PostgreSQL
+- Drizzle ORM
 
-### Database Setup
-```bash
-npm run db:push
-```
+### UI & Styling
+- Tailwind CSS
+- shadcn/ui
+- Radix UI
 
-### Production Deployment
+### Authentication
+- OpenID Connect (Replit Auth)
 
-#### Railway
-```bash
-./railway-deploy.sh
-```
+### AI
+- OpenAI API integration (GPT-4o compatible)
 
-#### Replit
-Click the "Deploy" button in Replit interface
+### Deployment
+- Railway
+- Replit Deployments
 
-## Environment Variables
-
-Required environment variables:
-```
-DATABASE_URL=your_postgresql_url
-OPENAI_API_KEY=your_openai_key
-SESSION_SECRET=your_session_secret
-SUPABASE_URL=your_supabase_url (optional)
-SUPABASE_ANON_KEY=your_supabase_key (optional)
-```
+---
 
 ## Project Structure
 
-```
-├── client/                 # React frontend
-├── server/                 # Express backend
-├── shared/                 # Shared schemas and types
-├── railway.json           # Railway deployment config
-├── railway-deploy.sh      # One-click Railway deployment
-└── DEPLOYMENT_OPTIONS.md  # Deployment guide
-```
-
-## Documentation
-
-- [Railway Deployment](RAILWAY_DEPLOYMENT.md)
-- [Deployment Options](DEPLOYMENT_OPTIONS.md)
-- [Project Architecture](replit.md)
-
-## License
-
-MIT License - Built for the hospitality industry
-
-## Current Status
-
-✅ 23+ properties managed
-✅ Full multi-tenant functionality
-✅ AI-powered task automation
-✅ Railway deployment ready
-✅ Supabase integration configured# HostPilotPro2025
