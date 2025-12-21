@@ -112,9 +112,6 @@ Deployment Options
 
 Project Architecture
 
-Collaboration
-This project was developed in a collaborative environment, following shared architectural decisions, coding standards, and iterative improvements. Contributions focused on frontend architecture, admin workflows, financial dashboards, and system integrations aligned with real hospitality use cases.
-
 Current State
 Multi-tenant system implemented
 
@@ -125,6 +122,9 @@ Role-based access control enforced
 AI-assisted features integrated
 
 Production deployment supported via Railway
+
+Collaboration
+This project was developed in a collaborative environment, following shared architectural decisions, coding standards, and iterative improvements. Contributions focused on frontend architecture, admin workflows, financial dashboards, and system integrations aligned with real hospitality use cases.
 
 License
 MIT License
